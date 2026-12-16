@@ -1330,6 +1330,12 @@ def render_markdown_report(report: Dict[str, Any]) -> str:
     for c in capa_info.get("capabilities", [])[:25]:
         lines.append(f"  - `{c['name']}` ({c.get('namespace', '')})")
 
+    if report.get("airlock_audit"):
+        lines.extend(["", "## Arbiter Air-Lock Audit Log", ""])
+        for ev in report["airlock_audit"]:
+            reason = f" — {ev['reason']}" if ev.get("reason") else ""
+            lines.append(f"- `{ev.get('timestamp_utc', '')}` **`{ev.get('event', '')}`**{reason}")
+
     if report.get("llm_summary") and report["llm_summary"].get("explanation"):
         lines.extend(
             [

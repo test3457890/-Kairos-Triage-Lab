@@ -11,16 +11,22 @@ from __future__ import annotations
 
 import argparse
 import hmac
+import json
 import secrets
 import urllib.parse
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Mapping, Optional, Union
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
 from kairos_triage import __version__
+from kairos_triage.airlock import (
+    AirLockConfig,
+    AirLockError,
+    AirLockSession,
+)
 from kairos_triage.llm_explainer import (
     ALLOWED_LOOPBACK_HOSTS,
     DEFAULT_OLLAMA_BASE,
@@ -59,6 +65,16 @@ class ExplainRequest(BaseModel):
     model: str = Field(default=DEFAULT_OLLAMA_MODEL, min_length=1, max_length=128)
 
 
+class AirLockDeliverRequest(BaseModel):
+    sender_id: str = Field(..., min_length=1, max_length=128)
+    signature: str = Field(..., min_length=1, max_length=128)
+    filename: str = Field(..., min_length=1, max_length=256)
+    sha256: str = Field(..., min_length=64, max_length=64)
+    size_bytes: int = Field(..., ge=1)
+    quarantined: bool
+    payload_b64: str = Field(..., min_length=1)
+
+
 def _extract_host_without_port(host_header: str) -> str:
     raw = (host_header or "").strip().lower()
     if not raw:
@@ -76,6 +92,7 @@ def create_app(
     ollama_base: str = DEFAULT_OLLAMA_BASE,
     allowed_intake_roots: Optional[List[Path | str]] = None,
     require_csrf: bool = True,
+    airlock_config: Optional[Union[AirLockConfig, Mapping[str, Any]]] = None,
 ) -> FastAPI:
     """Create the offline-first Kairos Triage Lab FastAPI application."""
     validated_ollama_base = validate_loopback_url(ollama_base).rstrip("/")
@@ -83,6 +100,20 @@ def create_app(
     rules_path = Path(rules_dir).resolve()
     ollama_generate_url = validated_ollama_base + "/api/generate"
     csrf_token = secrets.token_hex(24)
+
+    resolved_airlock_cfg = (
+        airlock_config
+        if isinstance(airlock_config, AirLockConfig)
+        else AirLockConfig.from_dict(airlock_config)
+    )
+    airlock_session = AirLockSession(
+        resolved_airlock_cfg,
+        cases_dir=cases_path,
+        rules_dir=rules_path,
+        enable_capa=True,
+    )
+    if resolved_airlock_cfg.enabled:
+        airlock_session.open()
 
     app = FastAPI(
         title="Kairos Triage Lab",
@@ -93,6 +124,7 @@ def create_app(
         openapi_url=None,
     )
     app.state.csrf_token = csrf_token
+    app.state.airlock_session = airlock_session
 
     @app.middleware("http")
     async def security_guard_middleware(request: Request, call_next):
@@ -115,7 +147,7 @@ def create_app(
                         status_code=403,
                         content={"detail": f"Refused cross-origin request from {origin!r}"},
                     )
-            if require_csrf:
+            if require_csrf and request.url.path != "/api/airlock/deliver":
                 supplied = request.headers.get("x-kairos-token", "")
                 if not supplied or not hmac.compare_digest(supplied, csrf_token):
                     return JSONResponse(
@@ -157,7 +189,31 @@ def create_app(
             "cases_dir": str(cases_path),
             "tools": get_tool_status(rules_path),
             "ollama": list_local_ollama_models(validated_ollama_base),
+            "airlock_receiver": {
+                **resolved_airlock_cfg.to_public_dict(),
+                "gate_closed": airlock_session.gate_closed,
+            },
         }
+
+    @app.post("/api/airlock/deliver")
+    def api_airlock_deliver(req: AirLockDeliverRequest) -> Dict[str, Any]:
+        """Opt-in, one-shot Arbiter Air-Lock delivery endpoint (disabled by default)."""
+        try:
+            res = airlock_session.receive(req.model_dump())
+            return {
+                "status": res["status"],
+                "sha256": res["sha256"],
+                "size_bytes": res["size_bytes"],
+                "quarantine_path": res["quarantine_path"],
+                "gate_closed": res["gate_closed"],
+                "case_id": res["case_id"],
+                "audit_events": res["audit_events"],
+            }
+        except AirLockError as exc:
+            raise HTTPException(
+                status_code=exc.status_code,
+                detail={"error": str(exc), "gate_closed": airlock_session.gate_closed},
+            ) from exc
 
     @app.get("/api/ollama/models")
     def ollama_models() -> Dict[str, Any]:
@@ -300,6 +356,7 @@ def run_server(
     yara_rules_path: Optional[Path | str] = None,
     ollama_url: str = DEFAULT_OLLAMA_BASE,
     allowed_intake_roots: Optional[List[Path | str]] = None,
+    airlock_config: Optional[Union[AirLockConfig, Mapping[str, Any]]] = None,
     enable_capa: bool = True,
 ) -> None:
     """Validate loopback host and start the local FastAPI server via uvicorn."""
@@ -319,6 +376,7 @@ def run_server(
         rules_dir=yara_rules_path or DEFAULT_RULES_DIR,
         ollama_base=base_ollama,
         allowed_intake_roots=allowed_intake_roots,
+        airlock_config=airlock_config,
     )
     uvicorn.run(configured_app, host=host, port=port, log_level="info")
 
@@ -338,7 +396,16 @@ def main() -> None:
         default=None,
         help="Optional allowed root directory for read-only local path intake (repeatable).",
     )
+    parser.add_argument(
+        "--airlock-config",
+        default=None,
+        help="Optional JSON config file enabling the one-shot Arbiter Air-Lock receiver (off by default).",
+    )
     args = parser.parse_args()
+
+    airlock_cfg = None
+    if args.airlock_config:
+        airlock_cfg = json.loads(Path(args.airlock_config).read_text(encoding="utf-8"))
 
     try:
         run_server(
@@ -348,6 +415,7 @@ def main() -> None:
             yara_rules_path=args.rules_dir,
             ollama_url=args.ollama_url,
             allowed_intake_roots=args.intake_root,
+            airlock_config=airlock_cfg,
         )
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
