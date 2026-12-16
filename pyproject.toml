@@ -1,0 +1,9 @@
+[project]
+name = "kairos-triage-lab"
+version = "0.1.0"
+description = "Standalone, offline-first static malware and artifact triage workbench for Kali Linux"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

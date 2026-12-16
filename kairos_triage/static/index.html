@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="kairos-token" content="%%KAIROS-TOKEN%%">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231a1b1d'/%3E%3Cpath d='M32 7L12 15v15c0 13.8 8.5 24.4 20 27 11.5-2.6 20-13.2 20-27V15L32 7z' fill='%232b435d' stroke='%237fb2e5' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='M23 32.5l6 6 12.5-13' fill='none' stroke='%23edf3fb' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<title>Kairos Triage Lab — Offline Malware &amp; Artifact Workbench</title>
+<style>
+  :root {
+    --bg: #232427;
+    --card: #2c2d30;
+    --panel: #323336;
+    --border: #3d3f43;
+    --border-strong: #55585d;
+    --text: #dcdee1;
+    --muted: #a7aab0;
+    --accent: #7fb2e5;
+    --accent-ink: #10161d;
+    --accent-soft: rgba(79, 141, 204, 0.22);
+    --action: #386ba1;
+    --action-hover: #447cb8;
+    --action-line: #4f8dcc;
+    --green: #5aa36f;
+    --ok-text: #7cc68a;
+    --ok-soft: rgba(90, 163, 111, 0.18);
+    --amber: #d9a441;
+    --warn-bg: #3d3420;
+    --warn-fg: #f0d890;
+    --warn-line: #7a6430;
+    --red: #c4513f;
+    --bad-text: #f08a7a;
+    --bad-soft: rgba(208, 97, 79, 0.2);
+    --code-bg: #1a1b1d;
+    --code-text: #d4d6d9;
+    --sec: #38393c;
+    --radius: 3px;
+    --radius-sm: 2px;
+    --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --mono: Consolas, 'Cascadia Mono', 'Liberation Mono', monospace;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: var(--font); line-height: 1.5; }
+  code, pre { font-family: var(--mono); }
+  code { background: var(--code-bg); color: var(--code-text); padding: 1px 5px; border-radius: var(--radius-sm); font-size: 0.85em; }
+
+  .container { max-width: 1360px; margin: 0 auto; padding: 18px 18px 48px; }
+
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 16px;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand svg { width: 34px; height: 34px; flex-shrink: 0; }
+  .brand h1 { margin: 0; font-size: 1.35rem; font-weight: 700; color: var(--text); }
+  .brand p { margin: 2px 0 0; font-size: 0.84rem; color: var(--muted); }
+
+  .status-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    border-radius: var(--radius-sm);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .pill.ok { background: var(--ok-soft); border-color: var(--green); color: var(--ok-text); }
+  .pill.warn { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-fg); }
+  .pill.bad { background: var(--bad-soft); border-color: var(--red); color: var(--bad-text); }
+  .pill.info { background: var(--accent-soft); border-color: var(--action-line); color: var(--accent); }
+
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+  .tab-btn {
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 8px 14px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.85rem;
+    font-family: inherit;
+    transition: background .12s, color .12s, border-color .12s;
+  }
+  .tab-btn:hover { color: var(--text); border-color: var(--border-strong); }
+  .tab-btn.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  .card h2 {
+    margin: 0 0 12px;
+    font-size: 1.02rem;
+    color: var(--accent);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .card h3 { margin: 14px 0 8px; font-size: 0.92rem; color: var(--text); }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+
+  .btn {
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    padding: 8px 14px;
+    font-weight: 600;
+    font-size: 0.84rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: inherit;
+    transition: background .12s, opacity .12s;
+  }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary { background: var(--action); border-color: var(--action-line); color: #f3f7fc; }
+  .btn-primary:hover:not(:disabled) { background: var(--action-hover); }
+  .btn-sec { background: var(--sec); border-color: var(--border-strong); color: var(--text); }
+  .btn-sec:hover:not(:disabled) { background: #45474b; }
+  .btn-sm { padding: 5px 10px; font-size: 0.78rem; }
+
+  .input, select {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: var(--radius-sm);
+    padding: 8px 10px;
+    font-family: inherit;
+    font-size: 0.86rem;
+    width: 100%;
+  }
+  .input:focus, select:focus { outline: none; border-color: var(--accent); }
+
+  .dropzone {
+    border: 2px dashed var(--border-strong);
+    background: var(--panel);
+    border-radius: var(--radius);
+    padding: 26px 18px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .dropzone.dragover { border-color: var(--accent); background: var(--accent-soft); }
+  .dropzone p { margin: 6px 0 0; color: var(--muted); font-size: 0.86rem; }
+
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .muted { color: var(--muted); }
+  .small { font-size: 0.81rem; }
+
+  .kv-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+  .kv-table th, .kv-table td {
+    text-align: left;
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  .kv-table th { color: var(--muted); font-weight: 600; width: 180px; white-space: nowrap; }
+  .kv-table td { word-break: break-all; }
+
+  .data-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+  .data-table th, .data-table td {
+    text-align: left;
+    padding: 7px 9px;
+    border-bottom: 1px solid var(--border);
+  }
+  .data-table th { background: var(--panel); color: var(--accent); font-weight: 600; }
+  .data-table tr:hover td { background: rgba(255, 255, 255, 0.025); }
+
+  .flag-item {
+    background: var(--panel);
+    border-left: 3px solid var(--amber);
+    padding: 8px 11px;
+    border-radius: var(--radius-sm);
+    margin-bottom: 7px;
+    font-size: 0.85rem;
+  }
+  .flag-item.high { border-left-color: var(--red); }
+  .flag-item.ok { border-left-color: var(--green); }
+
+  .code-block {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 12px;
+    font-family: var(--mono);
+    font-size: 0.81rem;
+    color: var(--code-text);
+    overflow-x: auto;
+    max-height: 440px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .banner {
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-line);
+    color: var(--warn-fg);
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    font-size: 0.84rem;
+    margin-bottom: 14px;
+  }
+
+  .empty-state {
+    text-align: center;
+    padding: 28px 14px;
+    color: var(--muted);
+    background: var(--panel);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius);
+    font-size: 0.88rem;
+  }
+
+  .case-row { cursor: pointer; }
+  .case-row.selected td { background: var(--accent-soft); }
+  .metric-box {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 12px;
+  }
+  .metric-label { font-size: 0.76rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .metric-val { font-size: 1.15rem; font-weight: 700; margin-top: 4px; color: var(--text); }
+  .toast {
+    position: fixed;
+    bottom: 18px;
+    right: 18px;
+    background: var(--card);
+    border: 1px solid var(--accent);
+    color: var(--text);
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    font-size: 0.85rem;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    display: none;
+    z-index: 9999;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="brand">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true">
+        <rect width="64" height="64" rx="14" fill="#1a1b1d"/>
+        <path d="M32 7L12 15v15c0 13.8 8.5 24.4 20 27 11.5-2.6 20-13.2 20-27V15L32 7z" fill="#2b435d" stroke="#7fb2e5" stroke-width="3.5" stroke-linejoin="round"/>
+        <path d="M23 32.5l6 6 12.5-13" fill="none" stroke="#edf3fb" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div>
+        <h1>Kairos Triage Lab</h1>
+        <p>Offline-first static malware &amp; artifact triage workbench — samples are NEVER executed</p>
+      </div>
+    </div>
+    <div class="status-bar" id="statusBar">
+      <span class="pill ok">AIR-GAP SAFE</span>
+      <span class="pill info" id="pillCase">No Case Loaded</span>
+      <span class="pill" id="pillOllama">Ollama: checking...</span>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab-btn active" data-tab="intake">1. Intake</button>
+    <button class="tab-btn" data-tab="static">2. Static Triage</button>
+    <button class="tab-btn" data-tab="yaracapa">3. YARA &amp; CAPA</button>
+    <button class="tab-btn" data-tab="strings">4. Strings &amp; Imports</button>
+    <button class="tab-btn" data-tab="llm">5. Local LLM Summary</button>
+    <button class="tab-btn" data-tab="export">6. Case Export</button>
+  </nav>
+
+  <!-- TAB 1: INTAKE -->
+  <section class="tab-panel active" id="tab-intake">
+    <div class="banner">
+      <strong>Read-Only Static Intake:</strong> Uploaded files, PC-Security-Toolkit quarantine bundles (<code>.zip</code>), and read-only mount paths are inspected strictly as raw bytes. Nothing is ever executed or extracted with executable permissions.
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>Upload Artifact or Quarantine Bundle</h2>
+        <div class="dropzone" id="dropzone">
+          <strong>Drop a file or quarantine .zip here, or click to select</strong>
+          <p>Max 50 MiB &middot; PE, ELF, Mach-O, scripts, PDFs, or PC-Security-Toolkit quarantine bundles</p>
+          <input type="file" id="fileInput" style="display:none">
+        </div>
+        <div class="row" style="margin-top: 12px; justify-content: space-between;">
+          <label class="small muted" style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" id="chkCapaUpload" checked> Run Mandiant CAPA (if installed)
+          </label>
+          <button class="btn btn-primary" id="btnUpload" disabled>Run Static Triage</button>
+        </div>
+        <p class="small muted" id="selectedFileLabel" style="margin:8px 0 0;"></p>
+      </div>
+
+      <div class="card">
+        <h2>Read-Only Local Path Intake</h2>
+        <p class="small muted" style="margin-top:0;">
+          Inspect a file directly from a read-only shared mount (for example, <code>/mnt/quarantine/bundle.zip</code> copied from PC-Security-Toolkit) without copying it.
+        </p>
+        <input class="input" id="localPathInput" placeholder="/mnt/quarantine/suspicious_artifact.bin" autocomplete="off">
+        <div class="row" style="margin-top: 12px; justify-content: space-between;">
+          <label class="small muted" style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" id="chkCapaPath" checked> Run Mandiant CAPA (if installed)
+          </label>
+          <button class="btn btn-primary" id="btnAnalyzePath">Inspect Read-Only Path</button>
+        </div>
+
+        <h3>Local Offline Tool Status</h3>
+        <div class="row" id="toolBadges">
+          <span class="pill">Loading tool status...</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>Saved Cases (<code>./cases/&lt;case-id&gt;/</code>)</span>
+        <button class="btn btn-sec btn-sm" id="btnRefreshCases">Refresh</button>
+      </h2>
+      <div id="casesTableWrap">
+        <div class="empty-state">No saved cases yet. Submit an artifact above to create your first case.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: STATIC TRIAGE -->
+  <section class="tab-panel" id="tab-static">
+    <div id="staticContent">
+      <div class="empty-state">Select or submit a case in the <strong>Intake</strong> tab to view static triage telemetry.</div>
+    </div>
+  </section>
+
+  <!-- TAB 3: YARA & CAPA -->
+  <section class="tab-panel" id="tab-yaracapa">
+    <div id="yaraCapaContent">
+      <div class="empty-state">Select or submit a case in the <strong>Intake</strong> tab to view YARA matches and CAPA capabilities.</div>
+    </div>
+  </section>
+
+  <!-- TAB 4: STRINGS & IMPORTS -->
+  <section class="tab-panel" id="tab-strings">
+    <div id="stringsContent">
+      <div class="empty-state">Select or submit a case in the <strong>Intake</strong> tab to inspect strings, URLs, IPs, and binary imports.</div>
+    </div>
+  </section>
+
+  <!-- TAB 5: LOCAL LLM SUMMARY -->
+  <section class="tab-panel" id="tab-llm">
+    <div class="card">
+      <h2>
+        <span>Hijack-Proof Local LLM Explainer (Ollama Loopback)</span>
+        <span class="pill ok">READ-ONLY &middot; ZERO TOOLS &middot; 127.0.0.1:11434</span>
+      </h2>
+      <p class="small muted" style="margin-top:0;">
+        Passes only sanitized static metadata (hashes, YARA hits, CAPA capabilities, imports, and truncated strings) wrapped inside explicit untrusted-data delimiters so adversarial strings inside a binary cannot hijack prompts.
+      </p>
+      <div class="row" style="margin-bottom: 12px;">
+        <div style="min-width: 220px; flex: 1; max-width: 340px;">
+          <select id="ollamaModelSelect">
+            <option value="llama3.2">llama3.2 (default)</option>
+          </select>
+        </div>
+        <button class="btn btn-primary" id="btnRunLlm">Generate Plain-English Summary</button>
+        <button class="btn btn-sec btn-sm" id="btnRefreshModels">Refresh Local Models</button>
+      </div>
+      <div id="llmOutputArea">
+        <div class="empty-state">Load a case and click <strong>Generate Plain-English Summary</strong> to analyze its static telemetry locally.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 6: CASE EXPORT -->
+  <section class="tab-panel" id="tab-export">
+    <div id="exportContent">
+      <div class="empty-state">Load a case to preview and download its JSON and Markdown reports.</div>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  let currentReport = null;
+  let selectedFile = null;
+  const csrfToken = (document.querySelector('meta[name="kairos-token"]') || {}).content || "";
+
+  const $ = (id) => document.getElementById(id);
+
+  function esc(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function showToast(msg) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.style.display = "block";
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => { t.style.display = "none"; }, 3200);
+  }
+
+  function switchTab(tabName) {
+    document.querySelectorAll(".tab-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.tab === tabName);
+    });
+    document.querySelectorAll(".tab-panel").forEach((p) => {
+      p.classList.toggle("active", p.id === `tab-${tabName}`);
+    });
+  }
+
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  });
+
+  async function loadHealth() {
+    try {
+      const res = await fetch("/api/health");
+      const data = await res.json();
+      const tools = data.tools || {};
+      const badges = [
+        ["file CLI", tools.file_cli],
+        ["ssdeep", tools.ssdeep_python || tools.ssdeep_cli],
+        ["pefile", tools.pefile],
+        ["lief", tools.lief],
+        ["YARA", tools.yara_python || tools.yara_cli],
+        ["CAPA", tools.capa_cli],
+      ];
+      $("toolBadges").innerHTML = badges
+        .map(([name, ok]) => `<span class="pill ${ok ? "ok" : ""}">${esc(name)}: ${ok ? "ready" : "optional"}</span>`)
+        .join("") + `<span class="pill info">Local YARA rules: ${Number(tools.yara_rules_count || 0)}</span>`;
+
+      updateOllamaStatus(data.ollama || {});
+    } catch (err) {
+      $("toolBadges").innerHTML = `<span class="pill bad">Health check failed</span>`;
+    }
+  }
+
+  function updateOllamaStatus(info) {
+    const pill = $("pillOllama");
+    const sel = $("ollamaModelSelect");
+    if (info.reachable) {
+      pill.className = "pill ok";
+      pill.textContent = `Ollama: online (${(info.models || []).length} models)`;
+      if (info.models && info.models.length > 0) {
+        const prev = sel.value;
+        sel.innerHTML = info.models.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join("");
+        if (info.models.includes(prev)) sel.value = prev;
+      }
+    } else {
+      pill.className = "pill warn";
+      pill.textContent = "Ollama: offline (deterministic fallback ready)";
+    }
+  }
+
+  async function refreshModels() {
+    try {
+      const res = await fetch("/api/ollama/models");
+      const data = await res.json();
+      updateOllamaStatus(data);
+      showToast(data.reachable ? `Found ${(data.models || []).length} local Ollama model(s)` : "Ollama not reachable on 127.0.0.1:11434");
+    } catch {
+      showToast("Failed to query local Ollama models");
+    }
+  }
+
+  async function loadCasesList() {
+    try {
+      const res = await fetch("/api/cases");
+      const data = await res.json();
+      const cases = data.cases || [];
+      if (!cases.length) {
+        $("casesTableWrap").innerHTML = `<div class="empty-state">No saved cases yet. Submit an artifact above to create your first case.</div>`;
+        return;
+      }
+      const rows = cases.map((c) => {
+        const selected = currentReport && currentReport.case_id === c.case_id ? "selected" : "";
+        return `<tr class="case-row ${selected}" data-case="${esc(c.case_id)}">
+          <td><code>${esc(c.case_id)}</code></td>
+          <td>${esc(c.filename)}</td>
+          <td><span class="pill info">${esc(c.file_type)}</span></td>
+          <td>${Number(c.size_bytes).toLocaleString()} B</td>
+          <td>${esc(c.shannon_entropy)}</td>
+          <td>${Number(c.flag_count)}</td>
+          <td><code>${esc((c.sha256 || "").slice(0, 16))}...</code></td>
+        </tr>`;
+      }).join("");
+      $("casesTableWrap").innerHTML = `<div style="overflow-x:auto;">
+        <table class="data-table">
+          <thead><tr><th>Case ID</th><th>Filename</th><th>Type</th><th>Size</th><th>Entropy</th><th>Flags</th><th>SHA-256</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
+      document.querySelectorAll(".case-row").forEach((tr) => {
+        tr.addEventListener("click", () => openCase(tr.dataset.case));
+      });
+    } catch {
+      $("casesTableWrap").innerHTML = `<div class="empty-state">Could not load saved cases.</div>`;
+    }
+  }
+
+  async function openCase(caseId) {
+    try {
+      const res = await fetch(`/api/cases/${encodeURIComponent(caseId)}`);
+      if (!res.ok) throw new Error("Case not found");
+      const report = await res.json();
+      setCurrentReport(report);
+      switchTab("static");
+      showToast(`Loaded case ${caseId}`);
+    } catch (err) {
+      showToast(`Error loading case: ${err.message}`);
+    }
+  }
+
+  function setCurrentReport(report) {
+    currentReport = report;
+    $("pillCase").textContent = `Case: ${report.case_id}`;
+    renderStaticTab(report);
+    renderYaraCapaTab(report);
+    renderStringsImportsTab(report);
+    renderLlmTab(report);
+    renderExportTab(report);
+    loadCasesList();
+  }
+
+  function renderStaticTab(r) {
+    const art = r.artifact || {};
+    const hashes = art.hashes || {};
+    const ssdeep = art.ssdeep || {};
+    const ft = art.file_type || {};
+    const bin = r.binary_analysis || r.pe_analysis || {};
+    const bundle = r.quarantine_bundle || {};
+    const flags = r.heuristic_flags || [];
+
+    const entropyBadge = art.shannon_entropy >= 7.2 ? "bad" : (art.shannon_entropy >= 6.0 ? "warn" : "ok");
+
+    let html = `
+      <div class="grid-3" style="margin-bottom:16px;">
+        <div class="metric-box">
+          <div class="metric-label">Artifact</div>
+          <div class="metric-val">${esc(art.filename)}</div>
+          <div class="small muted">${Number(art.size_bytes || 0).toLocaleString()} bytes</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">Detected Type</div>
+          <div class="metric-val">${esc(ft.category || "Unknown")}</div>
+          <div class="small muted">${esc(ft.description || "")}</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">Shannon Entropy</div>
+          <div class="metric-val"><span class="pill ${entropyBadge}">${esc(art.shannon_entropy)} / 8.0</span></div>
+          <div class="small muted">${esc(art.entropy_classification || "")}</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>Cryptographic &amp; Fuzzy Hashes</h2>
+          <table class="kv-table">
+            <tr><th>SHA-256</th><td><code>${esc(hashes.sha256)}</code></td></tr>
+            <tr><th>SHA-1</th><td><code>${esc(hashes.sha1)}</code></td></tr>
+            <tr><th>MD5</th><td><code>${esc(hashes.md5)}</code></td></tr>
+            <tr><th>ssdeep</th><td>${ssdeep.hash ? `<code>${esc(ssdeep.hash)}</code>` : `<span class="muted">${esc(ssdeep.reason || "unavailable")}</span>`}</td></tr>
+            <tr><th>Magic Bytes</th><td><code>${esc(ft.magic_hex || "")}</code></td></tr>
+            <tr><th><code>file</code> CLI</th><td>${ft.file_cli ? `<code>${esc(ft.file_cli)}</code>` : `<span class="muted">not available on host</span>`}</td></tr>
+          </table>
+        </div>
+
+        <div class="card">
+          <h2>Static Heuristic Flags (${flags.length})</h2>
+          ${flags.length
+            ? flags.map((f) => `<div class="flag-item ${f.includes("High Shannon") || f.includes("YARA") ? "high" : ""}">${esc(f)}</div>`).join("")
+            : `<div class="flag-item ok">No heuristic flags triggered during static triage.</div>`}
+        </div>
+      </div>
+    `;
+
+    if (bin.applicable) {
+      const secs = bin.sections || [];
+      html += `<div class="card">
+        <h2>Binary Structure (${esc(bin.format || ft.category)} &middot; Engine: ${esc(bin.engine || "none")})</h2>
+        ${bin.error ? `<div class="banner">${esc(bin.error)}</div>` : ""}
+        <table class="kv-table" style="margin-bottom:12px;">
+          ${bin.machine ? `<tr><th>Machine / Arch</th><td><code>${esc(bin.machine)}</code></td></tr>` : ""}
+          ${bin.entry_point ? `<tr><th>Entry Point</th><td><code>${esc(bin.entry_point)}</code></td></tr>` : ""}
+          ${bin.imphash ? `<tr><th>Imphash</th><td><code>${esc(bin.imphash)}</code></td></tr>` : ""}
+          ${bin.elf_type ? `<tr><th>ELF Type</th><td><code>${esc(bin.elf_type)}</code></td></tr>` : ""}
+          ${bin.filetype ? `<tr><th>Mach-O Filetype</th><td><code>${esc(bin.filetype)}</code></td></tr>` : ""}
+        </table>
+        ${secs.length ? `
+          <h3>Sections (${secs.length})</h3>
+          <div style="overflow-x:auto;">
+            <table class="data-table">
+              <thead><tr><th>Name</th><th>Virtual Size</th><th>Raw Size</th><th>Entropy</th></tr></thead>
+              <tbody>
+                ${secs.map((s) => `<tr>
+                  <td><code>${esc(s.name)}</code></td>
+                  <td>${Number(s.virtual_size || 0).toLocaleString()}</td>
+                  <td>${Number(s.raw_size || 0).toLocaleString()}</td>
+                  <td><span class="pill ${s.entropy >= 7.2 ? "bad" : "ok"}">${esc(s.entropy)}</span></td>
+                </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>
+        ` : `<p class="small muted">No sections table parsed${bin.reason ? `: ${esc(bin.reason)}` : ""}.</p>`}
+      </div>`;
+    }
+
+    if (bundle.is_bundle) {
+      const members = bundle.members || [];
+      html += `<div class="card">
+        <h2>Read-Only Quarantine Bundle Inspection (${members.length} member(s))</h2>
+        ${bundle.manifest ? `<h3>Bundle Manifest</h3><pre class="code-block">${esc(JSON.stringify(bundle.manifest, null, 2))}</pre>` : ""}
+        <div style="overflow-x:auto;margin-top:10px;">
+          <table class="data-table">
+            <thead><tr><th>Member Path</th><th>Type</th><th>Uncompressed</th><th>Encrypted</th><th>SHA-256</th></tr></thead>
+            <tbody>
+              ${members.map((m) => `<tr>
+                <td><code>${esc(m.name)}</code></td>
+                <td>${esc(m.file_type || "n/a")}</td>
+                <td>${Number(m.uncompressed_size || 0).toLocaleString()} B</td>
+                <td>${m.encrypted ? "Yes" : "No"}</td>
+                <td><code>${esc(m.sha256 || "n/a")}</code></td>
+              </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+    }
+
+    $("staticContent").innerHTML = html;
+  }
+
+  function renderYaraCapaTab(r) {
+    const yara = r.yara || {};
+    const capa = r.capa || {};
+    const yMatches = yara.matches || [];
+    const cCaps = capa.capabilities || [];
+
+    $("yaraCapaContent").innerHTML = `
+      <div class="grid-2">
+        <div class="card">
+          <h2>
+            <span>YARA Rule Matches (${yMatches.length})</span>
+            <span class="pill ${yara.status === "scanned" ? "ok" : "warn"}">${esc(yara.status || "unknown")} (${esc(yara.engine || "none")})</span>
+          </h2>
+          ${yara.reason ? `<p class="small muted">${esc(yara.reason)}</p>` : ""}
+          ${yMatches.length ? `
+            <table class="data-table">
+              <thead><tr><th>Rule</th><th>Namespace</th><th>Tags / Meta</th></tr></thead>
+              <tbody>
+                ${yMatches.map((m) => `<tr>
+                  <td><code>${esc(m.rule)}</code></td>
+                  <td>${esc(m.namespace || "")}</td>
+                  <td class="small">${esc(JSON.stringify({ tags: m.tags || [], meta: m.meta || {} }))}</td>
+                </tr>`).join("")}
+              </tbody>
+            </table>
+          ` : `<div class="empty-state">No YARA matches recorded for this artifact.</div>`}
+        </div>
+
+        <div class="card">
+          <h2>
+            <span>Mandiant CAPA Capabilities (${cCaps.length})</span>
+            <span class="pill ${capa.status === "scanned" ? "ok" : "warn"}">${esc(capa.status || "unknown")}</span>
+          </h2>
+          ${capa.reason ? `<p class="small muted">${esc(capa.reason)}</p>` : ""}
+          ${cCaps.length ? `
+            <table class="data-table">
+              <thead><tr><th>Capability</th><th>Namespace</th><th>MITRE ATT&amp;CK / MBC</th></tr></thead>
+              <tbody>
+                ${cCaps.map((c) => `<tr>
+                  <td><strong>${esc(c.name)}</strong></td>
+                  <td class="small muted">${esc(c.namespace || "")}</td>
+                  <td class="small"><code>${esc(JSON.stringify(c.attck || c.mbc || []))}</code></td>
+                </tr>`).join("")}
+              </tbody>
+            </table>
+          ` : `<div class="empty-state">No CAPA capabilities identified.</div>`}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderStringsImportsTab(r) {
+    const st = r.strings || {};
+    const bin = r.binary_analysis || r.pe_analysis || {};
+    const imports = bin.imports || {};
+    const exportsList = bin.exports || [];
+    const urls = st.urls || [];
+    const ips = st.ips || [];
+    const susp = st.suspicious_indicators || [];
+    const allStrings = st.strings || [];
+
+    const importsHtml = Object.keys(imports).length
+      ? Object.entries(imports).map(([dll, fns]) => `
+          <div style="margin-bottom:10px;">
+            <strong style="color:var(--accent);">${esc(dll)}</strong>
+            <div class="small muted" style="margin-top:3px;">${fns.map((fn) => `<code>${esc(fn)}</code>`).join(" ")}</div>
+          </div>
+        `).join("")
+      : `<div class="empty-state">No binary import table parsed for this artifact.</div>`;
+
+    $("stringsContent").innerHTML = `
+      <div class="grid-2">
+        <div class="card">
+          <h2>Network Indicators &amp; Suspicious Tokens</h2>
+          <h3>URLs (${urls.length})</h3>
+          ${urls.length ? `<pre class="code-block">${esc(urls.join("\n"))}</pre>` : `<p class="small muted">None found.</p>`}
+          <h3>IPv4 Addresses (${ips.length})</h3>
+          ${ips.length ? `<pre class="code-block">${esc(ips.join("\n"))}</pre>` : `<p class="small muted">None found.</p>`}
+          <h3>Suspicious API / Command Tokens (${susp.length})</h3>
+          ${susp.length ? `
+            <table class="data-table">
+              <thead><tr><th>Token</th><th>Context</th></tr></thead>
+              <tbody>${susp.map((s) => `<tr><td><code>${esc(s.token)}</code></td><td class="small"><code>${esc(s.context)}</code></td></tr>`).join("")}</tbody>
+            </table>
+          ` : `<p class="small muted">None detected.</p>`}
+        </div>
+
+        <div class="card">
+          <h2>Imports &amp; Exports</h2>
+          ${importsHtml}
+          ${exportsList.length ? `<h3>Exports (${exportsList.length})</h3><div class="small">${exportsList.map((e) => `<code>${esc(e)}</code>`).join(" ")}</div>` : ""}
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>Filtered Printable Strings (${allStrings.length} of ${Number(st.total_unique_count || 0)})</span>
+          <input class="input" id="stringFilterInput" placeholder="Filter strings..." style="max-width:280px;">
+        </h2>
+        <pre class="code-block" id="stringsPre">${esc(allStrings.join("\n") || "(no printable strings extracted)")}</pre>
+      </div>
+    `;
+
+    const filterInput = $("stringFilterInput");
+    if (filterInput) {
+      filterInput.addEventListener("input", () => {
+        const q = filterInput.value.toLowerCase();
+        const filtered = q ? allStrings.filter((s) => s.toLowerCase().includes(q)) : allStrings;
+        $("stringsPre").textContent = filtered.join("\n") || "(no matching strings)";
+      });
+    }
+  }
+
+  function renderLlmTab(r) {
+    const llm = r.llm_summary;
+    if (!llm) {
+      $("llmOutputArea").innerHTML = `<div class="empty-state">No summary generated yet for case <code>${esc(r.case_id)}</code>. Click <strong>Generate Plain-English Summary</strong> above.</div>`;
+      return;
+    }
+    const statusPill = llm.status === "ok" ? "ok" : "warn";
+    $("llmOutputArea").innerHTML = `
+      <div class="row" style="margin-bottom:10px;">
+        <span class="pill ${statusPill}">Mode: ${esc(llm.mode)}</span>
+        <span class="pill info">Model: ${esc(llm.model)}</span>
+        <span class="pill ok">Tools Enabled: false</span>
+      </div>
+      ${llm.reason ? `<div class="banner">${esc(llm.reason)}</div>` : ""}
+      <pre class="code-block" style="white-space:pre-wrap;font-family:var(--font);font-size:0.9rem;line-height:1.55;">${esc(llm.explanation)}</pre>
+      ${llm.prompt_preview ? `
+        <details style="margin-top:12px;">
+          <summary class="small muted" style="cursor:pointer;">Inspect Sanitized Delimited Prompt Sent to Local Model</summary>
+          <pre class="code-block" style="margin-top:8px;">${esc(llm.prompt_preview)}</pre>
+        </details>
+      ` : ""}
+    `;
+  }
+
+  async function renderExportTab(r) {
+    const caseId = r.case_id;
+    let mdText = "";
+    try {
+      const res = await fetch(`/api/cases/${encodeURIComponent(caseId)}/markdown`);
+      mdText = await res.text();
+    } catch {
+      mdText = "(Could not load Markdown preview)";
+    }
+    $("exportContent").innerHTML = `
+      <div class="card">
+        <h2>
+          <span>Case Report Export — <code>${esc(caseId)}</code></span>
+          <div class="row">
+            <a class="btn btn-primary btn-sm" href="/api/cases/${encodeURIComponent(caseId)}/export/json" download>Download report.json</a>
+            <a class="btn btn-primary btn-sm" href="/api/cases/${encodeURIComponent(caseId)}/export/markdown" download>Download report.md</a>
+            <button class="btn btn-sec btn-sm" id="btnCopyMd">Copy Markdown</button>
+          </div>
+        </h2>
+        <p class="small muted">Saved locally under <code>./cases/${esc(caseId)}/report.json</code> and <code>./cases/${esc(caseId)}/report.md</code>.</p>
+        <h3>Markdown Preview</h3>
+        <pre class="code-block" id="mdExportPre">${esc(mdText)}</pre>
+      </div>
+    `;
+    const copyBtn = $("btnCopyMd");
+    if (copyBtn) {
+      copyBtn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(mdText);
+          showToast("Markdown report copied to clipboard");
+        } catch {
+          showToast("Clipboard copy unavailable in this browser context");
+        }
+      });
+    }
+  }
+
+  // Dropzone & file upload wiring
+  const dz = $("dropzone");
+  const fileInput = $("fileInput");
+  dz.addEventListener("click", () => fileInput.click());
+  dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("dragover"); });
+  dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+  dz.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dz.classList.remove("dragover");
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) selectUploadFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener("change", () => {
+    if (fileInput.files && fileInput.files[0]) selectUploadFile(fileInput.files[0]);
+  });
+
+  function selectUploadFile(f) {
+    selectedFile = f;
+    $("selectedFileLabel").textContent = `Selected: ${f.name} (${f.size.toLocaleString()} bytes)`;
+    $("btnUpload").disabled = false;
+  }
+
+  $("btnUpload").addEventListener("click", async () => {
+    if (!selectedFile) return;
+    const btn = $("btnUpload");
+    btn.disabled = true;
+    btn.textContent = "Analyzing...";
+    try {
+      const fd = new FormData();
+      fd.append("file", selectedFile);
+      fd.append("enable_capa", $("chkCapaUpload").checked ? "true" : "false");
+      const res = await fetch("/api/triage/upload", {
+        method: "POST",
+        headers: { "X-Kairos-Token": csrfToken },
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Upload triage failed");
+      setCurrentReport(data);
+      switchTab("static");
+      showToast(`Case ${data.case_id} saved`);
+    } catch (err) {
+      showToast(`Triage error: ${err.message}`);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Run Static Triage";
+    }
+  });
+
+  $("btnAnalyzePath").addEventListener("click", async () => {
+    const pathVal = $("localPathInput").value.trim();
+    if (!pathVal) return showToast("Enter a local read-only file path first");
+    const btn = $("btnAnalyzePath");
+    btn.disabled = true;
+    btn.textContent = "Inspecting...";
+    try {
+      const res = await fetch("/api/triage/path", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Kairos-Token": csrfToken },
+        body: JSON.stringify({ path: pathVal, enable_capa: $("chkCapaPath").checked }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Path triage failed");
+      setCurrentReport(data);
+      switchTab("static");
+      showToast(`Case ${data.case_id} saved`);
+    } catch (err) {
+      showToast(`Path triage error: ${err.message}`);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Inspect Read-Only Path";
+    }
+  });
+
+  $("btnRunLlm").addEventListener("click", async () => {
+    if (!currentReport) return showToast("Load or submit a case first");
+    const btn = $("btnRunLlm");
+    btn.disabled = true;
+    btn.textContent = "Generating...";
+    try {
+      const res = await fetch(`/api/cases/${encodeURIComponent(currentReport.case_id)}/explain`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Kairos-Token": csrfToken },
+        body: JSON.stringify({ model: $("ollamaModelSelect").value || "llama3.2" }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "LLM explanation failed");
+      currentReport.llm_summary = data;
+      renderLlmTab(currentReport);
+      renderExportTab(currentReport);
+      showToast(data.status === "ok" ? "Local Ollama summary generated" : "Generated offline deterministic fallback summary");
+    } catch (err) {
+      showToast(`Explainer error: ${err.message}`);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Generate Plain-English Summary";
+    }
+  });
+
+  $("btnRefreshCases").addEventListener("click", loadCasesList);
+  $("btnRefreshModels").addEventListener("click", refreshModels);
+
+  loadHealth();
+  loadCasesList();
+})();
+</script>
+</body>
+</html>
