@@ -29,11 +29,11 @@
 
 - Branch: `feature/offline-triage-lessons`
 - Baseline `main` SHA: `d59d0a8bd96a421370e435dea171a31680848e80`
-- Feature commit SHA: recorded in the follow-up commit containing the Draft PR URL.
+- Feature commit SHA: `622c9c562e69e656d88de9b5fa4760dc7b9b4db9`
 
 ## Pull request link
 
-- Pending creation immediately after push.
+- Draft PR #2: https://github.com/test3457890/-Kairos-Triage-Lab/pull/2
 
 ## Tests performed and actual results
 
