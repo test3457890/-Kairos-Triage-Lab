@@ -1,7 +1,7 @@
 import hashlib
 import json
 import shutil
-import subprocess
+import subprocess  # nosec B404: disposable fixture keys only
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,6 +11,15 @@ import portfolio_update as u
 
 
 class TestUpdater(unittest.TestCase):
+    def test_executable_refuses_checkout_local_tool(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp).resolve() / "git"
+            path.write_bytes(b"not an executable")
+            with patch.object(u.shutil, "which", return_value=str(path)), self.assertRaises(u.UpdateError):
+                u.executable("git", Path(tmp))
+        with self.assertRaises(u.UpdateError):
+            u.executable("arbitrary")
+
     def test_versions(self):
         self.assertEqual(u.release_status("v1.2.9", "v1.2.10"), "newer")
         self.assertEqual(u.release_status("1.2.10", "1.2.10-rc.2"), "local_newer")
@@ -55,8 +64,9 @@ class TestUpdater(unittest.TestCase):
             root = Path(tmp)
             private, public = root/"private.pem", root/"public.pem"
             manifest, signature, package = root/"manifest.json", root/"manifest.sig", root/"demo.zip"
-            subprocess.run(["openssl","genpkey","-algorithm","RSA","-pkeyopt","rsa_keygen_bits:2048","-out",str(private)],check=True,capture_output=True)
-            subprocess.run(["openssl","pkey","-in",str(private),"-pubout","-out",str(public)],check=True,capture_output=True)
+            openssl = u.executable("openssl")
+            subprocess.run([openssl, "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048", "-out", str(private)], check=True, capture_output=True)  # nosec B603
+            subprocess.run([openssl, "pkey", "-in", str(private), "-pubout", "-out", str(public)], check=True, capture_output=True)  # nosec B603
             package.write_bytes(b"sample fixture")
             pin = hashlib.sha256(public.read_bytes()).hexdigest()
             data = {"schema": 1, "project": u.PROJECT, "channel": "stable", "tag": "v1.2.3",
@@ -64,7 +74,7 @@ class TestUpdater(unittest.TestCase):
                     "sha256": hashlib.sha256(package.read_bytes()).hexdigest(),
                     "size": package.stat().st_size}
             manifest.write_text(json.dumps(data),encoding="utf-8")
-            subprocess.run(["openssl","dgst","-sha256","-sign",str(private),"-out",str(signature),str(manifest)],check=True,capture_output=True)
+            subprocess.run([openssl, "dgst", "-sha256", "-sign", str(private), "-out", str(signature), str(manifest)], check=True, capture_output=True)  # nosec B603
             args = [package,manifest,signature,public,pin,"stable","v1.2.3","windows","x64"]
             self.assertEqual(u.verify(*args)["status"], "verified")
             with self.assertRaises(u.UpdateError):

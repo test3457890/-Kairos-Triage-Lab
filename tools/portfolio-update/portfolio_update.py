@@ -7,7 +7,8 @@ import hmac
 import json
 import os
 import re
-import subprocess
+import shutil
+import subprocess  # nosec B404: fixed local tools only, with no shell
 import sys
 import tempfile
 import urllib.error
@@ -32,6 +33,31 @@ def clean(text, limit=800):
     return "".join(c if c in "\n\t" or (c.isprintable() and c not in "\u202a\u202b\u202d\u202e\u2066\u2067\u2068\u2069") else " " for c in str(text))[:limit]
 
 
+def executable(name, checkout=None):
+    """Resolve an operator-installed tool, never a relative or repo-local executable."""
+    if name not in {"git", "openssl"}:
+        raise UpdateError("Unsupported maintenance executable.")
+    excluded = [Path.cwd().resolve(), Path(__file__).resolve().parent]
+    if checkout is not None:
+        excluded.append(Path(checkout).resolve())
+    directories = []
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        candidate = Path(entry)
+        if not entry or not candidate.is_absolute():
+            continue
+        resolved = candidate.resolve()
+        if any(resolved.is_relative_to(root) for root in excluded):
+            continue
+        directories.append(str(resolved))
+    found = shutil.which(name, path=os.pathsep.join(directories)) if directories else None
+    if not found:
+        raise UpdateError(f"Install {name} in a trusted absolute PATH directory.")
+    resolved = Path(found).resolve()
+    if not resolved.is_file() or any(resolved.is_relative_to(root) for root in excluded):
+        raise UpdateError("Refusing a checkout-local or working-directory executable.")
+    return str(resolved)
+
+
 def git(root, *args):
     # Never inherit repository-selection overrides or Git tracing of credentials.
     env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_TRACE", "GIT_CONFIG_"))}
@@ -39,7 +65,8 @@ def git(root, *args):
         env.pop(key, None)
     env.update(GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1")
     try:
-        r = subprocess.run(["git", "-C", str(root), *args], check=False, env=env, capture_output=True,
+        # The caller constructs the Git arguments; origin and revision identifiers are checked above use.
+        r = subprocess.run([executable("git", root), "-C", str(root), *args], check=False, env=env, capture_output=True,  # nosec B603
                            text=True, encoding="utf-8", errors="replace", timeout=30)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise UpdateError("Git is unavailable or timed out.") from exc
@@ -172,7 +199,8 @@ def verify(package, manifest, signature, key, pin, channel, tag, platform, archi
         (root / "manifest.json").write_bytes(manifest_bytes)
         (root / "manifest.sig").write_bytes(sig_bytes)
         try:
-            result = subprocess.run(["openssl", "dgst", "-sha256", "-verify", str(root / "key.pem"),
+            # Verification uses only fixed options and private temporary files, never package code.
+            result = subprocess.run([executable("openssl"), "dgst", "-sha256", "-verify", str(root / "key.pem"),  # nosec B603
                                      "-signature", str(root / "manifest.sig"), str(root / "manifest.json")],
                                     check=False, capture_output=True, timeout=15)
         except (OSError, subprocess.TimeoutExpired) as exc:
