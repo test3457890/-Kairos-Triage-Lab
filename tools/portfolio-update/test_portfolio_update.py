@@ -1,10 +1,10 @@
 import hashlib
 import json
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import portfolio_update as u
@@ -26,9 +26,10 @@ class TestUpdater(unittest.TestCase):
                 result = u.source(root)
                 self.assertEqual(result["available"], latest)
                 self.assertEqual(result["status"], "different_revision")
-            with patch.object(u, "OFFLINE_ONLY", False), patch.object(u, "git", side_effect=[str(root), "https://example.invalid/other.git"]):
-                with self.assertRaises(u.UpdateError):
-                    u.source(root)
+            with (patch.object(u, "OFFLINE_ONLY", False),
+                  patch.object(u, "git", side_effect=[str(root), "https://example.invalid/other.git"]),
+                  self.assertRaises(u.UpdateError)):
+                u.source(root)
 
     def test_offline_boundary(self):
         with patch.object(u, "OFFLINE_ONLY", True), patch.object(u, "git") as git:
@@ -44,9 +45,9 @@ class TestUpdater(unittest.TestCase):
             origin = next(iter(u.official_origins()))
             a, b, c = "a"*40, "b"*40, "c"*40
             replies = [str(root), origin, a, b+" refs/heads/main", "", a, origin, c+" refs/heads/main"]
-            with patch.object(u, "OFFLINE_ONLY", False), patch.object(u, "git", side_effect=replies):
-                with self.assertRaises(u.UpdateError):
-                    u.source(root, True)
+            with (patch.object(u, "OFFLINE_ONLY", False),
+                  patch.object(u, "git", side_effect=replies), self.assertRaises(u.UpdateError)):
+                u.source(root, True)
 
     @unittest.skipUnless(shutil.which("openssl"), "OpenSSL unavailable")
     def test_signed_manifest_rejects_tampering_and_wrong_identity(self):
@@ -58,8 +59,10 @@ class TestUpdater(unittest.TestCase):
             subprocess.run(["openssl","pkey","-in",str(private),"-pubout","-out",str(public)],check=True,capture_output=True)
             package.write_bytes(b"sample fixture")
             pin = hashlib.sha256(public.read_bytes()).hexdigest()
-            data = dict(schema=1,project=u.PROJECT,channel="stable",tag="v1.2.3",platform="windows",architecture="x64",
-                        name=package.name,sha256=hashlib.sha256(package.read_bytes()).hexdigest(),size=package.stat().st_size)
+            data = {"schema": 1, "project": u.PROJECT, "channel": "stable", "tag": "v1.2.3",
+                    "platform": "windows", "architecture": "x64", "name": package.name,
+                    "sha256": hashlib.sha256(package.read_bytes()).hexdigest(),
+                    "size": package.stat().st_size}
             manifest.write_text(json.dumps(data),encoding="utf-8")
             subprocess.run(["openssl","dgst","-sha256","-sign",str(private),"-out",str(signature),str(manifest)],check=True,capture_output=True)
             args = [package,manifest,signature,public,pin,"stable","v1.2.3","windows","x64"]

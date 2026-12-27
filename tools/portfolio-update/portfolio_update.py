@@ -6,13 +6,13 @@ import hashlib
 import hmac
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import sys
 import tempfile
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 PROJECT = "test3457890/-Kairos-Triage-Lab"
 PUBLIC = True
@@ -39,7 +39,7 @@ def git(root, *args):
         env.pop(key, None)
     env.update(GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1")
     try:
-        r = subprocess.run(["git", "-C", str(root), *args], env=env, capture_output=True,
+        r = subprocess.run(["git", "-C", str(root), *args], check=False, env=env, capture_output=True,
                            text=True, encoding="utf-8", errors="replace", timeout=30)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise UpdateError("Git is unavailable or timed out.") from exc
@@ -87,6 +87,8 @@ def source(root, preview=False):
 
 
 def version_key(value):
+    if len(str(value)) > 200:
+        return None
     m = VERSION.fullmatch(str(value))
     if not m:
         return None
@@ -172,7 +174,7 @@ def verify(package, manifest, signature, key, pin, channel, tag, platform, archi
         try:
             result = subprocess.run(["openssl", "dgst", "-sha256", "-verify", str(root / "key.pem"),
                                      "-signature", str(root / "manifest.sig"), str(root / "manifest.json")],
-                                    capture_output=True, timeout=15)
+                                    check=False, capture_output=True, timeout=15)
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise UpdateError("OpenSSL verification is unavailable.") from exc
         if result.returncode:
@@ -183,7 +185,8 @@ def verify(package, manifest, signature, key, pin, channel, tag, platform, archi
         raise UpdateError("Invalid signed manifest.") from exc
     expected = {"schema": 1, "project": PROJECT, "channel": channel, "tag": tag,
                 "platform": platform, "architecture": architecture}
-    if not isinstance(data, dict) or any(data.get(k) != v for k, v in expected.items()):
+    if (not isinstance(data, dict) or type(data.get("schema")) is not int
+            or any(data.get(k) != v for k, v in expected.items())):
         raise UpdateError("Manifest does not match the selected project, channel, version, platform or architecture.")
     name, digest, size = data.get("name"), data.get("sha256"), data.get("size")
     if (not isinstance(name, str) or not SAFE_NAME.fullmatch(name) or name.endswith((".", " "))
