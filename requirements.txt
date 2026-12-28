@@ -5,7 +5,7 @@ python-multipart>=0.0.9
 
 # Recommended offline static analysis libraries (install before severing VM internet)
 pefile>=2023.2.7
-lief>=0.14.0
+lief>=1.0.0
 yara-python>=4.5.0
 
 # Optional fuzzy hashing (on Kali, `sudo apt install ssdeep` CLI also works)
