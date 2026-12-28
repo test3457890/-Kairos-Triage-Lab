@@ -10,7 +10,7 @@
 
 ## Remaining work
 
-- Review and separately fix the pre-existing baseline `lief >= 1.0` iterator-slicing incompatibility in `kairos_triage/triage.py` (`test_elf_and_macho_header_parsing` fails on `main` when `lief 1.0.0` is installed).
+- Resolved: the `lief >= 1.0` iterator-slicing incompatibility. Checked 2026-12-28 on Linux with `lief 1.0.0`: all 36 tests pass and a real ELF program (`/bin/ls`) is parsed by the `lief` engine with sections, imports and exports.
 - Optional future UI tab for browsing, launching, and grading lessons inside the Graphite Dark web UI (`kairos_triage/static/index.html`).
 - Optional additional instructor-reviewed lessons (PE header inspection, read-only quarantine zip bundles).
 
