@@ -5,6 +5,8 @@ from __future__ import annotations
 import io
 import json
 import struct
+import sys
+from types import SimpleNamespace
 import zipfile
 from pathlib import Path
 
@@ -162,3 +164,18 @@ def test_case_persistence_and_traversal_protection(tmp_path: Path):
         validate_case_id("../escape")
     with pytest.raises(ValueError):
         load_case_report("../escape", cases_dir=cases_dir)
+
+
+def test_lief_iterators_and_header_fields(monkeypatch):
+    from kairos_triage.triage import analyze_binary_optional
+
+    # LIEF 1.x iterators implement iteration, not slice indexing.
+    section = SimpleNamespace(name=".test", content=b"benign", size=6, entropy=1.0)
+    binary = SimpleNamespace(sections=iter([section]), libraries=iter(["lib-example"]),
+                             imported_functions=iter([]), exported_functions=iter([]), entrypoint=0x401000)
+    monkeypatch.setitem(sys.modules, "lief", SimpleNamespace(parse=lambda data: binary))
+    result = analyze_binary_optional(_make_synthetic_elf64_header(), "ELF")
+    assert result["engine"] == "lief"
+    assert result["machine"].startswith("x86-64")
+    assert result["entry_point"] == "0x401000"
+    assert result["sections"][0]["name"] == ".test"

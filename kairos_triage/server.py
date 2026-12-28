@@ -27,6 +27,13 @@ from kairos_triage.airlock import (
     AirLockError,
     AirLockSession,
 )
+from kairos_triage.lessons import (
+    SCOPE_DISCLAIMER,
+    get_lesson,
+    grade_lesson_submission,
+    list_lessons,
+    start_lesson_case,
+)
 from kairos_triage.llm_explainer import (
     ALLOWED_LOOPBACK_HOSTS,
     DEFAULT_OLLAMA_BASE,
@@ -63,6 +70,14 @@ class PathIntakeRequest(BaseModel):
 
 class ExplainRequest(BaseModel):
     model: str = Field(default=DEFAULT_OLLAMA_MODEL, min_length=1, max_length=128)
+
+
+class LessonGradeRequest(BaseModel):
+    sha256: str = Field(default="", max_length=128)
+    provenance_notes: str = Field(default="", max_length=2000)
+    uncertainty_notes: str = Field(default="", max_length=2000)
+    verification_steps: str = Field(default="", max_length=2000)
+    summary_conclusion: str = Field(default="", max_length=2000)
 
 
 class AirLockDeliverRequest(BaseModel):
@@ -341,6 +356,41 @@ def create_app(
         }
         save_case_report(report, cases_dir=cases_path)
         return result
+
+    @app.get("/api/lessons")
+    def api_list_lessons() -> Dict[str, Any]:
+        return {
+            "lessons": list_lessons(include_instructor=False),
+            "disclaimer": SCOPE_DISCLAIMER,
+        }
+
+    @app.get("/api/lessons/{lesson_id}")
+    def api_get_lesson(lesson_id: str) -> Dict[str, Any]:
+        try:
+            return get_lesson(lesson_id, include_instructor=False)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/api/lessons/{lesson_id}/instructor")
+    def api_get_lesson_instructor(lesson_id: str) -> Dict[str, Any]:
+        try:
+            return get_lesson(lesson_id, include_instructor=True)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.post("/api/lessons/{lesson_id}/start")
+    def api_start_lesson(lesson_id: str) -> Dict[str, Any]:
+        try:
+            return start_lesson_case(lesson_id, cases_dir=cases_path, rules_dir=rules_path)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.post("/api/lessons/{lesson_id}/grade")
+    def api_grade_lesson(lesson_id: str, req: LessonGradeRequest) -> Dict[str, Any]:
+        try:
+            return grade_lesson_submission(lesson_id, req.model_dump())
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     return app
 
