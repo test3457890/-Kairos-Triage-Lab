@@ -4,7 +4,7 @@ uvicorn>=0.30.0
 python-multipart>=0.0.9
 
 # Recommended offline static analysis libraries (install before severing VM internet)
-pefile>=2023.2.7
+pefile>=2024.8.26
 lief>=0.14.0
 yara-python>=4.5.0
 
