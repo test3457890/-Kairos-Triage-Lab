@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from . import __version__
+from .lessons import get_lesson, list_lessons, start_lesson_case
 from .llm_explainer import DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, explain_report
 from .server import DEFAULT_HOST, DEFAULT_PORT, run_server
 from .triage import analyze_file, save_case_report
@@ -100,6 +101,24 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"Loopback Ollama API URL (default: {DEFAULT_OLLAMA_URL}).",
     )
 
+    lessons_p = subparsers.add_parser(
+        "lessons",
+        help="Run static-only offline evidence-triage lessons without Ollama or network access.",
+    )
+    lessons_p.add_argument("--list", action="store_true", help="List available synthetic training lessons.")
+    lessons_p.add_argument("--start", default=None, help="Run static triage on a lesson ID and save its case report.")
+    lessons_p.add_argument("--instructor", default=None, help="Show instructor notes and expected findings for a lesson ID.")
+    lessons_p.add_argument(
+        "--cases-dir",
+        default="cases",
+        help="Directory for saved lesson case reports (default: cases).",
+    )
+    lessons_p.add_argument(
+        "--yara-rules",
+        default=None,
+        help="Optional local YARA rule file or directory.",
+    )
+
     return parser
 
 
@@ -148,6 +167,39 @@ def main(argv: Optional[List[str]] = None) -> int:
             print("\n--- Local LLM Summary ---")
             print(f"Status: {explanation_result['status']} ({explanation_result['mode']})")
             print(explanation_result["explanation"])
+        return 0
+
+    if args.command == "lessons":
+        if args.list:
+            print(json.dumps(list_lessons(include_instructor=False), indent=2))
+            return 0
+        if args.instructor:
+            try:
+                print(json.dumps(get_lesson(args.instructor, include_instructor=True), indent=2))
+            except KeyError as exc:
+                print(str(exc), file=sys.stderr)
+                return 2
+            return 0
+        if args.start:
+            try:
+                res = start_lesson_case(
+                    args.start,
+                    cases_dir=args.cases_dir,
+                    rules_dir=args.yara_rules,
+                )
+            except KeyError as exc:
+                print(str(exc), file=sys.stderr)
+                return 2
+            print(json.dumps(
+                {
+                    "case_id": res["case_id"],
+                    "expected_sha256": res["expected_sha256"],
+                    "deterministic_summary": res["deterministic_summary"],
+                },
+                indent=2,
+            ))
+            return 0
+        parser.parse_args(["lessons", "--help"])
         return 0
 
     if args.command == "serve":

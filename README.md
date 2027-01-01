@@ -62,3 +62,10 @@ All unit tests use **benign synthetic test data only** (no real malware exists a
 ```bash
 pytest -v
 ```
+
+---
+
+## Offline Triage Lessons
+
+Benign, deterministic, static-only evidence-triage lessons are available via CLI and loopback API without requiring Ollama or network access. See [docs/TRIAGE-LESSONS-GUIDE.md](docs/TRIAGE-LESSONS-GUIDE.md).
+

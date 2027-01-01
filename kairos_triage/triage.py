@@ -21,6 +21,7 @@ import subprocess
 import tempfile
 import zipfile
 from collections import Counter
+from itertools import islice
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -737,6 +738,10 @@ def analyze_binary_optional(
     if file_category == "PE" and pe_info and pe_info.get("available") and not pe_info.get("error"):
         return dict(pe_info)
 
+    # Keep the deterministic header fields when optional LIEF enriches the report.
+    header = (_parse_elf_header_pure(data) if file_category == "ELF" else
+              _parse_macho_header_pure(data) if file_category == "Mach-O" else {})
+    lief_error = None
     # Try LIEF for ELF, Mach-O, or PE fallback
     try:
         import lief  # type: ignore
@@ -744,7 +749,7 @@ def analyze_binary_optional(
         binary = lief.parse(list(data))
         if binary is not None:
             sections = []
-            for sec in getattr(binary, "sections", [])[:64]:
+            for sec in islice(getattr(binary, "sections", []), 64):
                 sec_bytes = bytes(getattr(sec, "content", b""))
                 sections.append(
                     {
@@ -757,11 +762,11 @@ def analyze_binary_optional(
 
             imports: Dict[str, List[str]] = {}
             if file_category == "PE" and hasattr(binary, "imports"):
-                for lib in list(binary.imports)[:50]:
-                    imports[str(lib.name)] = [str(e.name or f"ordinal_{e.ordinal}") for e in list(lib.entries)[:200]]
+                for lib in islice(binary.imports, 50):
+                    imports[str(lib.name)] = [str(e.name or f"ordinal_{e.ordinal}") for e in islice(lib.entries, 200)]
             elif hasattr(binary, "imported_functions"):
-                libs = [str(lib) for lib in getattr(binary, "libraries", [])[:30]]
-                funcs = [str(getattr(f, "name", f)) for f in list(binary.imported_functions)[:200]]
+                libs = [str(lib) for lib in islice(getattr(binary, "libraries", []), 30)]
+                funcs = [str(getattr(f, "name", f)) for f in islice(binary.imported_functions, 200)]
                 if libs or funcs:
                     imports["imported_symbols"] = funcs
                     if libs:
@@ -769,14 +774,15 @@ def analyze_binary_optional(
 
             exports: List[str] = []
             if hasattr(binary, "exported_functions"):
-                exports = [str(getattr(f, "name", f)) for f in list(binary.exported_functions)[:200]]
+                exports = [str(getattr(f, "name", f)) for f in islice(binary.exported_functions, 200)]
 
             return {
+                **header,
                 "available": True,
                 "applicable": True,
                 "format": file_category,
                 "engine": "lief",
-                "entry_point": hex(int(getattr(binary, "entrypoint", 0))),
+                "entry_point": header.get("entry_point", hex(int(getattr(binary, "entrypoint", 0)))),
                 "sections": sections,
                 "imports": imports,
                 "exports": exports,
@@ -786,26 +792,24 @@ def analyze_binary_optional(
     except Exception as exc:
         if file_category == "PE" and pe_info:
             return dict(pe_info)
-        return {
-            "available": True,
-            "applicable": True,
-            "format": file_category,
-            "engine": "lief",
-            "error": f"LIEF parsing failed: {exc}",
-            "sections": [],
-            "imports": {},
-            "exports": [],
-        }
+        lief_error = f"LIEF parsing failed: {exc}"
+        if file_category == "PE":
+            return {"available": True, "applicable": True, "format": file_category,
+                    "engine": "lief", "error": lief_error, "sections": [], "imports": {}, "exports": []}
 
     # Built-in header fallbacks when lief/pefile are unavailable
     if file_category == "ELF":
-        parsed = _parse_elf_header_pure(data)
+        parsed = dict(header)
+        if lief_error:
+            parsed["lief_error"] = lief_error
         parsed["available"] = True
         parsed["applicable"] = True
         return parsed
 
     if file_category == "Mach-O":
-        parsed = _parse_macho_header_pure(data)
+        parsed = dict(header)
+        if lief_error:
+            parsed["lief_error"] = lief_error
         parsed["available"] = True
         parsed["applicable"] = True
         return parsed

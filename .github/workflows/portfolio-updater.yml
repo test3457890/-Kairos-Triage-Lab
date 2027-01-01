@@ -1,0 +1,22 @@
+name: Portfolio updater fixtures
+on:
+  pull_request:
+    paths:
+      - 'tools/portfolio-update/**'
+      - '.github/workflows/portfolio-updater.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'tools/portfolio-update/**'
+      - '.github/workflows/portfolio-updater.yml'
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: command -v openssl && python3 -m unittest discover -s tools/portfolio-update -p 'test_*.py' -v
